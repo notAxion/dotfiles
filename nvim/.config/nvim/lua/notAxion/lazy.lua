@@ -69,24 +69,39 @@ require("lazy").setup({
   },
 
   -- to show inline git changes
-  "mhinz/vim-signify",
+  -- "mhinz/vim-signify",
   {
     "petertriho/nvim-scrollbar",
-    opts = {},
+    -- branch = "refactor/v2",
+    opts = {
+      scrollbar = {
+        overlap = {
+          reserve = true,
+        },
+      },
+    },
+    -- lazy = true,
+    -- dependencies = { "lewis6991/gitsigns.nvim" },
+    -- opts = {
+    --   providers = { gitsigns = true },
+    -- },
     -- config = function ()
     -- 	require("scrollbar").setup()
     -- end
   },
   {
     "lewis6991/gitsigns.nvim",
-    config = function()
-      require("gitsigns").setup()
-      require("scrollbar.handlers.gitsigns").setup()
-    end,
+    -- config = function()
+    --   require("gitsigns").setup()
+    --   -- require("scrollbar.handlers.gitsigns").setup()
+    --   require("scrollbar").setup({
+    --     providers = { gitsigns = true },
+    --   })
+    -- end,
   },
 
   "mbbill/undotree",
-  "numToStr/Comment.nvim",
+  -- "numToStr/Comment.nvim",
   "windwp/nvim-autopairs",
   {
     "aserowy/tmux.nvim",
@@ -97,10 +112,71 @@ require("lazy").setup({
   },
 
   {
+    "tadmccorkle/markdown.nvim",
+    ft = "markdown", -- or 'event = "VeryLazy"'
+    opts = {
+      -- configuration here or empty for defaults
+      mappings = false,
+      -- on_attach = function(bufnr)
+      --   local map = vim.keymap.set
+      --   local opts = { buffer = bufnr }
+      --   map({ "n", "i" }, "<M-l><M-o>", "<Cmd>MDListItemBelow<CR>", opts)
+      --   map({ "n", "i" }, "<M-L><M-O>", "<Cmd>MDListItemAbove<CR>", opts)
+      --   map("n", "<M-c>", "<Cmd>MDTaskToggle<CR>", opts)
+      --   map("x", "<M-c>", ":MDTaskToggle<CR>", opts)
+      -- end,
+      on_attach = function(bufnr)
+        local function buffer_map(mode, lhs, rhs, desc)
+          vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc, silent = true })
+        end
+
+        -- ⭐⭐⭐ This is the new bit:
+        -- Attempt to insert a list item if the current line is not empty
+        local md_list = require("markdown.list")
+        local function insert_list_item(direction)
+          local line_contents = vim.trim(vim.fn.getline("."))
+          if vim.fn.empty(line_contents) == 1 then
+            return false
+          end
+
+          return direction == "above" and md_list.insert_list_item_above() or md_list.insert_list_item_below()
+        end
+
+        -- New list item below on `o` if in a list
+        buffer_map("n", "o", function()
+          -- ⭐⭐⭐ Example usage:
+          local list_item_inserted = insert_list_item()
+          if not list_item_inserted then
+            vim.api.nvim_feedkeys("o", "n", false)
+          end
+        end, "Insert list item below")
+
+        -- New list item above on `O` if in a list
+        buffer_map("n", "O", function()
+          local list_item_inserted = insert_list_item("above")
+          if not list_item_inserted then
+            vim.api.nvim_feedkeys("O", "n", false)
+          end
+        end, "Insert list item above")
+
+        -- New list item below on `<cr>` if in a list and at the end of the line
+        buffer_map("i", "<cr>", function()
+          local is_eol = vim.fn.col(".") == vim.fn.col("$")
+          local list_item_inserted = is_eol and insert_list_item()
+          if not list_item_inserted then
+            local key = vim.api.nvim_replace_termcodes("<cr>", true, false, true)
+            vim.api.nvim_feedkeys(key, "n", false)
+          end
+        end, "Insert list item below")
+      end,
+    },
+  },
+  {
     -- INFO this is not being maintained, changing to its fork(i think)
     -- "iamcco/markdown-preview.nvim",
     "selimacerbas/markdown-preview.nvim",
     dependencies = { "selimacerbas/live-server.nvim" },
+    ft = { "md" },
     config = function()
       require("markdown_preview").setup({
         -- all optional; sane defaults shown
@@ -145,70 +221,180 @@ require("lazy").setup({
     },
   },
 
-  -- mason installed formatter
   {
-    {
-      "nvimtools/none-ls.nvim",
-      config = function()
-        local nls = require("null-ls")
-        local fmt = nls.builtins.formatting
-        local dgn = nls.builtins.diagnostics
-        local augroup = vim.api.nvim_create_augroup("LspFormatting", {})
-        nls.setup({
-          sources = {
-            -- # FORMATTING #
-            fmt.google_java_format.with({ extra_args = { "--aosp" } }),
-            -- # DIAGNOSTICS #
-            dgn.checkstyle.with({
-              extra_args = {
-                "-c",
-                -- vim.fn.expand("~/.config/checkstyle/sun_checks.xml"),
-                vim.fn.expand("~/.config/checkstyle/google_checks.xml"),
-              },
-            }),
-          },
-          on_attach = function(client, bufnr)
-            if client and client:supports_method("textDocument/formatting") then
-              vim.api.nvim_clear_autocmds({ group = augroup, buffer = bufnr })
-              vim.api.nvim_create_autocmd("BufWritePre", {
-                group = augroup,
-                buffer = bufnr,
-                callback = function()
-                  vim.lsp.buf.format({ bufnr = bufnr })
-                end,
-              })
+    "stevearc/conform.nvim",
+    event = { "BufReadPre", "BufNewFile" },
+    opts = function()
+      local mason_reg = require("mason-registry")
+
+      local formatters = {}
+      local formatters_by_ft = {
+        --         "prettier",
+        --         "shfmt",
+        --         "gofmt",
+        --         "goimports",
+        --         "golines",
+        --         "stylua",
+        --         "dartformat",
+        --         "ruff",
+        --         "checkstyle",
+        --         "google-java-format",
+        go = { "goimports", "gofmt" },
+        -- Conform will run the first available formatter
+        javascript = { "prettierd", "prettier", stop_after_first = true },
+      }
+
+      -- add diff langue vs filetype
+      local keymap = {
+        ["c++"] = "cpp",
+        ["c#"] = "cs",
+      }
+
+      -- add dif conform vs mason
+      local name_map = {
+        ["cmakelang"] = "cmake_format",
+        ["deno"] = "deno_fmt",
+        ["elm-format"] = "elm_format",
+        ["gdtoolkit"] = "gdformat",
+        ["nixpkgs-fmt"] = "nixpkgs_fmt",
+        ["opa"] = "opa_fmt",
+        ["php-cs-fixer"] = "php_cs_fixer",
+        ["ruff"] = "ruff_format",
+        ["sql-formatter"] = "sql_formatter",
+        ["xmlformatter"] = "xmlformat",
+      }
+
+      for _, pkg in pairs(mason_reg.get_installed_packages()) do
+        for _, type in pairs(pkg.spec.categories) do
+          -- only act upon a formatter
+          if type == "Formatter" then
+            -- if formatter doesn't have a builtin config, create our own from a generic template
+            if not require("conform").get_formatter_config(pkg.spec.name) then
+              -- the key of the entry to this table
+              -- is the name of the bare executable
+              -- the actual value may not be the absolute path
+              -- in some cases
+              local bin = next(pkg.spec.bin)
+              -- this should be replaced by a function
+              -- that quieries the configured mason install path
+              local prefix = vim.fn.stdpath("data") .. "/mason/bin/"
+
+              formatters[pkg.spec.name] = {
+                command = prefix .. bin,
+                args = { "$FILENAME" },
+                stdin = true,
+                require_cwd = false,
+              }
             end
-          end,
-        })
-      end,
-    },
-    {
-      "jay-babu/mason-null-ls.nvim",
-      event = { "BufReadPre", "BufNewFile" },
-      dependencies = {
-        "williamboman/mason.nvim",
-        "nvimtools/none-ls.nvim",
-      },
-      opts = {
-        ensure_installed = {
-          "prettier",
-          "shfmt",
-          "gofmt",
-          "goimports",
-          "golines",
-          "stylua",
-          "dartformat",
-          "black",
-          "checkstyle",
-          "google-java-format",
+
+            -- finally add the formatter to it's compatible filetype(s)
+            for _, ft in pairs(pkg.spec.languages) do
+              local ftl = string.lower(ft)
+              local ready = mason_reg.get_package(pkg.spec.name):is_installed()
+              if ready then
+                if keymap[ftl] ~= nil then
+                  ftl = keymap[ftl]
+                end
+                if name_map[pkg.spec.name] ~= nil then
+                  pkg.spec.name = name_map[pkg.spec.name]
+                end
+                formatters_by_ft[ftl] = formatters_by_ft[ftl] or {}
+                table.insert(formatters_by_ft[ftl], pkg.spec.name)
+              end
+            end
+          end
+        end
+      end
+
+      formatters_by_ft["go"] = { "goimports", "gofmt", "gofumpt", "goimports", "golines" }
+
+      return {
+        format_on_save = {
+          lsp_fallback = true,
+          timeout_ms = 500,
         },
-        -- automatic_installation = false,
-        handlers = {},
-      },
-    },
+        formatters = formatters,
+        formatters_by_ft = formatters_by_ft,
+      }
+    end,
+    config = function(_, opts)
+      local conform = require("conform")
+      print(opts)
+      conform.setup(opts)
+      vim.keymap.set({ "n", "v" }, "<leader>=", function()
+        conform.format({
+          lsp_fallback = true,
+          async = false,
+          timeout_ms = 500,
+        })
+      end, { desc = "Format file or range (in visual mode)" })
+    end,
   },
 
-  "b0o/schemastore.nvim",
+  -- mason installed formatter
+  -- {
+  --   {
+  --     "nvimtools/none-ls.nvim",
+  --     config = function()
+  --       local nls = require("null-ls")
+  --       local fmt = nls.builtins.formatting
+  --       local dgn = nls.builtins.diagnostics
+  --       local augroup = vim.api.nvim_create_augroup("LspFormatting", {})
+  --       nls.setup({
+  --         sources = {
+  --           -- # FORMATTING #
+  --           fmt.google_java_format.with({ extra_args = { "--aosp" } }),
+  --           -- # DIAGNOSTICS #
+  --           dgn.checkstyle.with({
+  --             extra_args = {
+  --               "-c",
+  --               -- vim.fn.expand("~/.config/checkstyle/sun_checks.xml"),
+  --               vim.fn.expand("~/.config/checkstyle/google_checks.xml"),
+  --             },
+  --           }),
+  --         },
+  --         on_attach = function(client, bufnr)
+  --           if client and client:supports_method("textDocument/formatting") then
+  --             vim.api.nvim_clear_autocmds({ group = augroup, buffer = bufnr })
+  --             vim.api.nvim_create_autocmd("BufWritePre", {
+  --               group = augroup,
+  --               buffer = bufnr,
+  --               callback = function()
+  --                 vim.lsp.buf.format({ bufnr = bufnr })
+  --               end,
+  --             })
+  --           end
+  --         end,
+  --       })
+  --     end,
+  --   },
+  --   {
+  --     "jay-babu/mason-null-ls.nvim",
+  --     event = { "BufReadPre", "BufNewFile" },
+  --     dependencies = {
+  --       "williamboman/mason.nvim",
+  --       "nvimtools/none-ls.nvim",
+  --     },
+  --     opts = {
+  --       ensure_installed = {
+  --         "prettier",
+  --         "shfmt",
+  --         "gofmt",
+  --         "goimports",
+  --         "golines",
+  --         "stylua",
+  --         "dartformat",
+  --         "ruff",
+  --         "checkstyle",
+  --         "google-java-format",
+  --       },
+  --       -- automatic_installation = false,
+  --       handlers = {},
+  --     },
+  --   },
+  -- },
+
+  { "b0o/schemastore.nvim", lazy = true, ft = { "json", "yaml", "yml" } },
 
   -- breadcrumbs (statusbar/winbar shows current code context)
   {
@@ -231,6 +417,7 @@ require("lazy").setup({
   -- lsp, debug application, hot reload etc for flutter
   {
     "akinsho/flutter-tools.nvim",
+    ft = { "dart" },
     dependencies = {
       "nvim-lua/plenary.nvim",
       "stevearc/dressing.nvim", -- optional for vim.ui.select
@@ -238,19 +425,21 @@ require("lazy").setup({
   },
 
   -- debugging
-  "mfussenegger/nvim-dap",
+  { "mfussenegger/nvim-dap" },
   -- 'rcarriga/nvim-dap-ui',
   {
     "rcarriga/nvim-dap-ui",
+    lazy = true,
     dependencies = {
       "mfussenegger/nvim-dap",
       "nvim-neotest/nvim-nio",
     },
   },
-  "theHamsta/nvim-dap-virtual-text",
+  { "theHamsta/nvim-dap-virtual-text", lazy = true },
   -- 'nvim-telescope/telescope-dap.nvim',
   {
     "mxsdev/nvim-dap-vscode-js",
+    lazy = true,
     dependencies = {
       "mfussenegger/nvim-dap",
       {
@@ -284,21 +473,47 @@ require("lazy").setup({
   -- some neet features for go
   {
     "olexsmir/gopher.nvim",
+    lazy = true,
     ft = { "go" },
     -- branch = "develop",
+    opts = {
+      gotag = {
+        transform = "snakecase",
+      },
+    },
+    -- a failed attempt at creating a custom command
     -- config = function(_, opts)
-    -- 	require("gopher"),setup({
-    -- 		gotag = {
-    -- 			transform = "camelcase",
-    -- 		},
-    -- 	})
+    --   -- 1. Initialize gopher with your usual setup options
+    --   local gopher = require("gopher")
+    --   gopher.setup(opts)
+    --
+    --   -- 2. Define the custom command inside the config section
+    --   vim.api.nvim_create_user_command("GoTagAddTransform", function(opts)
+    --     local args = vim.split(opts.args, "%s+", { trimempty = true })
+    --     local tag = args[1]
+    --     local transform = args[2]
+    --
+    --     if not tag or not transform then
+    --       vim.notify("Usage: GoTagAddTransform <tag> <transform>", vim.log.levels.ERROR)
+    --       return
+    --     end
+    --
+    --     -- Save, swap, run, and restore
+    --     local old_transform = gopher.config.gotag.transform
+    --     gopher.config.gotag.transform = transform
+    --     gopher.tags.add(tag)
+    --     gopher.config.gotag.transform = old_transform
+    --   end, {
+    --     nargs = "+",
+    --     desc = "Add Go tags with a temporary transform style",
+    --   })
     -- end,
     build = function()
       vim.cmd([[silent! GoInstallDeps]])
     end,
   },
   -- 'mfussenegger/nvim-jdtls',
-  "nvim-java/nvim-java",
+  -- "nvim-java/nvim-java",
 
   -- {
   -- 	"linux-cultist/venv-selector.nvim",
@@ -316,7 +531,7 @@ require("lazy").setup({
   -- 	},
   -- },
 
-  "ThePrimeagen/vim-be-good",
+  { "ThePrimeagen/vim-be-good", lazy = true },
   {
     "stevearc/oil.nvim",
     lazy = false,

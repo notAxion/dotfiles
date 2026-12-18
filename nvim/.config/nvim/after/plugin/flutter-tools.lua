@@ -40,11 +40,11 @@ fluttert.setup({
     open_cmd = "tabedit",
   },
   lsp = {
-    color = {
-      enabled = true,
-      background = true,
-      background_color = { r = 60, g = 56, b = 54 },
-    },
+    -- color = {
+    --   enabled = true,
+    --   background = true,
+    --   background_color = { r = 60, g = 56, b = 54 },
+    -- },
   },
   -- lsp = {
   --   on_attach = require("lvim.lsp").common_on_attach,

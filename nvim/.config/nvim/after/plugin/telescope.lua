@@ -1,3 +1,8 @@
+local present, _ = pcall(require, "telescope")
+if not present then
+  return
+end
+
 local builtin = require("telescope.builtin")
 local pickers = require("telescope.pickers")
 local finders = require("telescope.finders")
@@ -26,7 +31,10 @@ local live_multigrep = function(opts)
         table.insert(args, pieces[2])
       end
 
-      return vim.iter({ args, { "--color=never", "--no-heading", "--with-filename", "--line-number", "--column", "--smart-case" } }):flatten():totable()
+      return vim
+        .iter({ args, { "--color=never", "--no-heading", "--with-filename", "--line-number", "--column", "--smart-case" } })
+        :flatten()
+        :totable()
     end,
     entry_maker = make_entry.gen_from_vimgrep(opts),
     cwd = opts.cwd,

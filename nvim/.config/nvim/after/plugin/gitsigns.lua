@@ -54,3 +54,18 @@ gitsigns.setup({
   --   col = 1
   -- },
 })
+
+require("scrollbar").setup({
+  providers = {
+    gitsigns = true,
+  },
+  scrollbar = {
+    track = { highlight = "WinBar" },
+    thumb = { highlight = "StatusLineTerm" },
+    --   layout = {
+    --     columns = {
+    --       { "thumb", "marks" },
+    --     },
+    --   },
+  },
+})

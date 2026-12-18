@@ -77,3 +77,5 @@ vim.opt.undofile = true
 vim.opt.splitright = true
 -- normal split to below
 vim.opt.splitbelow = true
+
+vim.filetype.add({ extension = { env = "sh" } })
